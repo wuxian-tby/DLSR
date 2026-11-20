@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.idea/
+BERT_EN/
+BERT_LARGE_EN/
+datasets/
+outputs/
+*.pt
+*.pth
+*.safetensors

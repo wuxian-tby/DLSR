@@ -1,0 +1,6 @@
+torch>=1.12
+transformers==4.30.2
+einops
+numpy
+scikit-learn
+tqdm
