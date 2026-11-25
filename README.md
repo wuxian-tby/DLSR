@@ -1,73 +1,113 @@
 # SMR
 
-SMR 用于多模态意图识别和情感分类。模型用 BERT 编码文本，将音频和视觉特征通过 CTC 软对齐映射到与文本相同的序列长度，再由 Perceiver 提取三个单模态表示和一个全局表示。GDAF 以全局表示引导模态加权，四视图 Transformer 融合后输出分类结果。
+Semantic-Guided Modality Recalibration (SMR) for multimodal intent recognition and sentiment classification. The model uses BERT for text encoding, CTC-style soft alignment for audio and video, and Perceiver encoders for the three modality views and the global view. The global representation guides modality recalibration before four-view Transformer fusion.
 
-## 环境与数据
+## 1. Installation
 
-从本项目根目录运行下列命令。已用 Python 3.10、PyTorch 2.9.1 和 Transformers 4.30.2 验证小样本训练。正式训练建议安装与本机显卡匹配的 PyTorch 环境。
+Run the commands below from the repository root in a Python 3.10 environment. For GPU training, use a PyTorch build compatible with your GPU and CUDA environment. Initial small-sample checks used PyTorch 2.9.1 and Transformers 4.30.2. The dependency list allows other PyTorch versions.
 
-```powershell
+```bash
 python -m pip install -r requirements.txt
 python train.py --help
 ```
 
-将本地 BERT-large 的配置、权重和词表放在 `BERT_LARGE_EN/`。使用 BERT-base 时，默认目录为 `BERT_EN/`。也可以通过 `--bert_path` 指定目录。
+Download [BERT-large-uncased](https://huggingface.co/google-bert/bert-large-uncased). Place its `config.json`, PyTorch weights, and `vocab.txt` in `BERT_LARGE_EN/`. The experiment launchers use this directory. When calling `train.py` directly, use `--bert_path` to select a different model directory. The default directory for BERT-base is `BERT_EN/`.
 
-### 官方数据集下载
+## 2. Data preparation
 
-| 数据集 | 下载入口 | SMR 所需文件或划分 |
+### 2.1 Download the data and features
+
+| Dataset | Official source | Inputs for SMR |
 | --- | --- | --- |
-| MIntRec | [官方说明](https://github.com/thuiar/MIntRec#a-download-data) · [Google Drive](https://drive.google.com/drive/folders/18iLqmUYDDOwIiiRbgwLpzw76BD62PK0p?usp=sharing) · [百度网盘](https://pan.baidu.com/s/1xWcrNL-lUiUSLklnozyQvQ)（提取码 `95lo`） | 将 `train.tsv`、`dev.tsv`、`test.tsv`、`audio_feats.pkl` 和 `video_feats.pkl` 放到同一输入目录，再运行 MIntRec 转换脚本。 |
-| MIntRec2.0（31 类） | [官方说明](https://github.com/thuiar/MIntRec2.0#download) · [Google Drive](https://drive.google.com/drive/folders/1W-z8kMOA1TaB3pE4rk4ZpkBQLvODMQ_Y?usp=sharing) | 30 类意图加 1 类范围外标签。转换脚本要求每个划分的 TSV 已包含对应的范围内和范围外样本，音视频特征保存为与 TSV 样本 ID 匹配的 `audio_feats.pkl` 和 `video_feats.pkl`。 |
-| MIntRec2.0（30 类） | [官方说明](https://github.com/thuiar/MIntRec2.0#download) · [Google Drive](https://drive.google.com/drive/folders/1W-z8kMOA1TaB3pE4rk4ZpkBQLvODMQ_Y?usp=sharing) | 使用范围内（in-scope）划分。当前转换脚本读取三个 TSV、`wavlm_feats.pkl` 和 `swin_roi.pkl`。这两份特征需要按实验配置另行准备。 |
-| CMU-MOSI | [CMU 官方下载配置](https://github.com/CMU-MultiComp-Lab/CMU-MultimodalSDK/blob/main/mmsdk/mmdatasdk/dataset/standard_datasets/CMU_MOSI/cmu_mosi.py) · [官方处理示例](https://github.com/CMU-MultiComp-Lab/CMU-MultimodalSDK/blob/main/examples/mmdatasdk_examples/full_examples/process_mosi.py) | 通过 SDK 获取数据，整理成下述样本格式后保存为 `datasets/mosi/mosi.pkl`。 |
-| CMU-MOSEI | [CMU 官方下载配置](https://github.com/CMU-MultiComp-Lab/CMU-MultimodalSDK/blob/main/mmsdk/mmdatasdk/dataset/standard_datasets/CMU_MOSEI/cmu_mosei.py) · [官方处理示例](https://github.com/CMU-MultiComp-Lab/CMU-MultimodalSDK/blob/main/examples/mmdatasdk_examples/full_examples/process_mosei.py) | 通过 SDK 获取数据，整理成下述样本格式后保存为 `datasets/mosei/mosei.pkl`。 |
+| MIntRec, 20 classes | [MIntRec](https://github.com/thuiar/MIntRec#4-usage) | `train.tsv`, `dev.tsv`, `test.tsv`, `audio_feats.pkl`, and `video_feats.pkl` |
+| MIntRec2.0, 30 in-scope classes | [MIntRec2.0](https://github.com/thuiar/MIntRec2.0#download) | The three in-scope TSV splits, `wavlm_feats.pkl`, and `swin_roi.pkl`. Prepare the WavLM and Swin ROI features separately and match them to the TSV utterance IDs. |
+| MIntRec2.0, 31 classes including `UNK` | [MIntRec2.0](https://github.com/thuiar/MIntRec2.0#download) | A TSV for each split containing both in-scope and out-of-scope samples, plus `audio_feats.pkl` and `video_feats.pkl` keyed by utterance ID |
+| CMU-MOSI | [CMU-MOSI](https://multicomp.cs.cmu.edu/resources/cmu-mosi-dataset/), [CMU Multimodal SDK](https://github.com/CMU-MultiComp-Lab/CMU-MultimodalSDK) | Transcripts, original sentiment scores, 47-dimensional visual features, 74-dimensional audio features, and the official video-level splits |
 
-MIntRec 系列当前配置要求音频特征为 768 维、视觉特征为 256 维。下载后请核对特征维度和样本 ID。跨数据集划分、MIntRec2.0 九分类子集和 `mintrec_va`（含 ASR 文本）基于上述原始数据另行准备。
+For each intent dataset, put the named TSV and feature files in the same input directory. Preserve the dataset's split membership and record the feature extractor version and preprocessing. The converters report and skip samples with missing features, so compare the resulting counts with the intended splits.
 
-### 转换为训练格式
+### 2.2 Convert to the training format
 
-将数据保存为 `datasets/<数据集>/<数据集>.pkl`，或用 `--dataset_path` 指定文件。PKL 包含 `train`、`dev`、`test` 三个划分，每条样本为 `((words, visual, acoustic), label, segment_id)`。MIntRec 系列转换脚本会生成训练代码所需的原始标签编号，训练时再映射成统一的类别顺序。
+Run the command for the dataset you want to use. Replace the example path with the directory containing your input files.
 
-```powershell
-python tools/convert_mintrec_to_smr_pkl.py --mintrec_dir "原始数据目录"
-python tools/convert_mintrec2_to_smr_pkl.py --mintrec2_dir "原始数据目录"
-python tools/convert_mintrec2_30_to_smr_pkl.py --mintrec2_in_dir "原始数据目录"
+```bash
+python tools/convert_mintrec_to_smr_pkl.py --mintrec_dir "path/to/mintrec"
+python tools/convert_mintrec2_30_to_smr_pkl.py --mintrec2_in_dir "path/to/mintrec2_in_scope"
+python tools/convert_mintrec2_to_smr_pkl.py --mintrec2_dir "path/to/mintrec2_with_oos"
 ```
 
-| 数据集参数 | 分类数 | 文本 / 音频 / 视觉序列长度 |
+Each converter writes `datasets/<dataset>/<dataset>.pkl` and a label-map JSON in the same directory. Keep the label map with the prepared data. The converters use alphabetically sorted intent labels, which the trainer remaps to its internal class order. Use `--dataset_path` with `train.py` to read a pickle stored elsewhere.
+
+For MOSI, prepare `datasets/mosi/mosi.pkl` using the official SDK and the sample format below. For the 30-class MIntRec2.0 variant, the converter starts from the prepared WavLM and Swin ROI feature files.
+
+```text
+{"train": [sample, ...], "dev": [sample, ...], "test": [sample, ...]}
+sample = ((words, visual, acoustic), label, segment_id)
+```
+
+`words` is a sequence of strings. Visual and acoustic arrays have shape `[frames, feature_dimension]`. Load pickle files from sources you trust. Keep the original MOSI sentiment scores in `[-3, 3]`. The two-class trainer splits scores at zero and includes zero in the non-negative class. The seven-class trainer rounds and clips the scores to the seven integer bins.
+
+| `--dataset` | Labels or scores | Visual / audio feature dimensions | Padded lengths (text / audio / visual) |
+| --- | --- | --- | --- |
+| `mintrec` | 20 classes | 256 / 768 | 37 / 479 / 225 |
+| `mintrec2_30` | 30 in-scope classes | 256 / 768 | 65 / 992 / 475 |
+| `mintrec2` | 30 in-scope classes plus `UNK` | 256 / 768 | 76 / 992 / 475 |
+| `mosi` | Original scores in `[-3, 3]` | 47 / 74 | 128 / 114 / 114 |
+
+### 2.3 Check the prepared data
+
+```bash
+python tools/validate_dataset.py --dataset mintrec --path datasets/mintrec/mintrec.pkl --output outputs/mintrec-data-report.json
+python tools/inspect_multimodal_lengths.py mintrec --bert_path ./BERT_LARGE_EN
+```
+
+Use the corresponding dataset name and path for the other datasets. The validator checks the split structure, duplicate sample IDs, labels, and feature arrays. It writes sample counts, label counts, maximum sequence lengths, and the input file's SHA-256. The length inspection also reports BERT wordpiece counts. The trainer raises an error if the configured lengths would truncate a sample with `--require_full_sequences true`.
+
+## 3. Run the experiments
+
+### 3.1 Train the full MIntRec model
+
+This example uses the repository's full-model cross-entropy configuration for seed `0`. It selects the checkpoint by validation macro-F1, evaluates that checkpoint on the test set, and saves the predictions and weights.
+
+```bash
+python train.py --dataset mintrec --model bert-large-uncased --bert_path ./BERT_LARGE_EN --d_l 1024 --num_heads 8 --num_latents 32 --depth 5 --n_epochs 100 --train_batch_size 16 --dev_batch_size 8 --test_batch_size 8 --learning_rate 1e-5 --dropout_prob 0.1 --wd 0.05 --prototype_loss_weight 0 --gdaf_aux_loss_weight 0 --seed 0 --save_strategy best --best_metric valid_f1 --early_stop_patience 10 --save_test_predictions true --record_training_efficiency true
+```
+
+### 3.2 Use the dataset and ablation launchers
+
+Choose the command for the prepared dataset. These commands start training with the configuration in each launcher's `common.py`. Use the exact saved configuration and dataset files when matching a reported run.
+
+| Experiment | Training command | Default seeds |
 | --- | --- | --- |
-| `mintrec` | 20 | 37 / 479 / 225 |
-| `mintrec2` | 31 | 76 / 992 / 475 |
-| `mintrec2_30` | 30 | 65 / 992 / 475 |
-| `mintrec2_30_9` | 9 | 65 / 992 / 475 |
-| `mintrec_to_mintrec2`、`mintrec2_to_mintrec` | 20 | 76 / 992 / 475 |
-| `mosi` | 2 或 7 | 128 / 114 / 114 |
-| `mosei` | 2 或 7 | 64 / 50 / 50 |
+| MIntRec full model | `python experiments/mintrec/module_ablation/run_A_full_ce.py` | 0–9 |
+| MIntRec module and loss ablations | `python experiments/mintrec/module_ablation/run_all.py` | 0–9 per variant |
+| MIntRec2.0, 30 in-scope classes | `python experiments/mintrec2_30/module_ablation/run_A_full_ce.py` | 0 |
+| MIntRec2.0, 31 classes including `UNK` | `python experiments/mintrec2/module_ablation/run_A_full_ce.py` | 0–9 |
+| CMU-MOSI, two-class classification | `python experiments/mosi/train_2class.py` | 0 |
+| CMU-MOSI, seven-class classification | `python experiments/mosi/train_7class.py` | 0 |
 
-MOSI、MOSEI 的直接训练入口要求指定 `--sentiment_classes 2` 或 `--sentiment_classes 7`。跨数据集、九分类和使用 ASR 文本的模态缺失实验需要各自预先准备的数据文件。
+The `experiments/` directory also contains parameter sweeps, MOSEI classification, Directive9, cross-dataset transfer, and modality-combination launchers. Prepare the corresponding derived splits before using the Directive9, transfer, and ASR-based launchers. The modality-combination launcher uses `mintrec_va` for its ASR-assisted `A` and `AV` settings.
 
-## 训练与复现
+## 4. Find the outputs
 
-以下为 MIntRec 完整模型的交叉熵训练示例。需要保存最佳权重时使用 `--save_strategy best`。
+For direct training with `train.py`, the default directories are `outputs/<dataset>/logs/` for logs and `outputs/<dataset>/checkpoints/` for saved weights. Override them with `--log_dir` and `--save_path`.
 
-```powershell
-python train.py --dataset mintrec --model bert-large-uncased --d_l 1024 --num_heads 8 --num_latents 32 --depth 5 --n_epochs 100 --train_batch_size 16 --dev_batch_size 8 --test_batch_size 8 --learning_rate 1e-5 --dropout_prob 0.1 --wd 0.05 --prototype_loss_weight 0 --seed 0 --save_strategy best
-```
-```powershell
-python experiments/mintrec/module_ablation/run_A_full_ce.py
-python experiments/mintrec/modality_missing/run_all.py --seeds 0 --dry_run
-python experiments/mintrec2_30_9/train.py --seeds 0 --dry_run
-python experiments/mosi/train_2class.py
-```
-
-| 路径 | 内容 |
+| File | Contents |
 | --- | --- |
-| `smr/model.py` | SMR 模型及模块消融开关 |
-| `smr/training.py` | 数据读取、训练、早停、评估与结果输出 |
-| `experiments/` | SMR 的数据集训练入口、调参、模块消融和模态缺失实验 |
-| `tools/` | 数据转换与特征长度检查 |
-| `outputs/` | 运行后生成的评估指标、日志与权重 |
+| `smr_<dataset>_seed<seed>_<timestamp>.json` | Run configuration, epoch metrics, validation selection, final test metrics, and confusion matrix. Add `--record_training_efficiency true` to record runtime and parameter counts. |
+| `smr_<dataset>_seed<seed>_<timestamp>_test.csv` | Selected validation metrics and final test metrics in one row |
+| `smr_<dataset>_seed<seed>_<timestamp>_test_predictions.csv` | Predicted labels, true labels, and confidence scores. Enable with `--save_test_predictions true`. |
+| `state_dict_<dataset>.pt` | Model weights. Use `--save_strategy best` to save the best validation checkpoint. The default save strategy is `none`. |
 
+A run with prototype loss adds `_cbproto` to the log names. The MIntRec full-model launcher writes logs under `outputs/mintrec/module_ablation/A_full_ce/seed_<seed>/logs/`. The MOSI launchers write logs under `outputs/mosi/2class/logs/` and `outputs/mosi/7class/logs/`.
 
-SMR 的部分实现改编自 [CMAD](https://github.com/YetZzzzzz/CMAD)，保留原项目的 [MIT 许可和版权声明](LICENSE)。GDAF 和 CTC 对齐模块延续了原工作目录中对 MVCL-DAF 的改编。
+To record the environment used for a run, save the environment report and package versions alongside the logs.
+
+```bash
+python tools/capture_environment.py --output outputs/environment.json
+python -m pip freeze > outputs/environment-packages.txt
+```
+
+## Attribution
+
+Parts of SMR are adapted from [CMAD](https://github.com/YetZzzzzz/CMAD). See [LICENSE](LICENSE) for its MIT notice. GDAF and CTC-style alignment draw on MVCL-DAF. Dataset and pretrained model access is governed by the respective providers' terms.

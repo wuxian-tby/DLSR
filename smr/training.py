@@ -22,7 +22,7 @@ from torch.nn import CrossEntropyLoss
 from transformers import BertTokenizer, get_linear_schedule_with_warmup
 from .modules.prototype_loss import class_balanced_prototype_loss
 
-os.environ["CUDA_VISIBLE_DEVICES"] = "0,1"
+# Respect the caller's device selection, including CUDA_VISIBLE_DEVICES.
 DEVICE = None
 args = None
 
