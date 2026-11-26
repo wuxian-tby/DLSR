@@ -1,4 +1,6 @@
-# MOSI
+# CMU-MOSI Classification Launchers
+
+These launchers train classifiers for two or seven sentiment classes. The paper evaluates CMU-MOSI with a task-specific regression head and training objective.
 
 ```text
 2-class: negative (< 0) vs non-negative (>= 0)

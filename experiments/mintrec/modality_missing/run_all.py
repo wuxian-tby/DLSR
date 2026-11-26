@@ -87,7 +87,7 @@ def parse_combinations(value):
 
 def build_parser(default_combinations=None):
     parser = argparse.ArgumentParser(
-        description="Run MIntRec missing-modality experiments with BERT-large GDAF."
+        description="Run DLSR modality-combination experiments on MIntRec."
     )
     if default_combinations is None:
         parser.add_argument(

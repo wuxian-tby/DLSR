@@ -1,15 +1,15 @@
-# MIntRec Unified Ablation
+# DLSR Ablations on MIntRec
 
-All experiments use CTC alignment and the same dataset/model hyperparameters.
+These variants use the same data, alignment settings, and base hyperparameters.
 
 ```text
 A: Full model + CE
 B: A without Perceiver (adaptive average pooling replacement)
-C: A without GDAF (unweighted mean replacement)
+C: A without DLSR-AF (unweighted mean replacement)
 D: A without four-view fusion (classify pooled fused_z)
 E: A + Prototype Loss
-F: A + GDAF Auxiliary Classification Loss
-G: A + Prototype Loss + GDAF Auxiliary Classification Loss
+F: A + Auxiliary Classification Loss on the Fused View
+G: A + Prototype Loss + Auxiliary Classification Loss on the Fused View
 ```
 
 Run all experiments:

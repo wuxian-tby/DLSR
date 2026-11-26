@@ -9,7 +9,7 @@ from .modules.ctc_align import CTCAlign
 from .modules.gdaf import GGuidedDAF
 
 
-class SMRModel(BertPreTrainedModel):
+class DLSRModel(BertPreTrainedModel):
     def __init__(self, config, args=None):
         super().__init__(config)
         self.num_labels = config.num_labels

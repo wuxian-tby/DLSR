@@ -1,13 +1,13 @@
-# MIntRec2-30 Unified Ablation
+# DLSR Ablations on MIntRec2.0 (30 in-scope classes)
 
 ```text
 A: Full model + CE
 B: A without Perceiver (adaptive average pooling replacement)
-C: A without GDAF (unweighted mean replacement)
+C: A without DLSR-AF (unweighted mean replacement)
 D: A without four-view fusion (classify pooled fused_z)
 E: A + Prototype Loss
-F: A + GDAF Auxiliary Classification Loss
-G: A + Prototype Loss + GDAF Auxiliary Classification Loss
+F: A + Auxiliary Classification Loss on the Fused View
+G: A + Prototype Loss + Auxiliary Classification Loss on the Fused View
 ```
 
 Run all experiments:

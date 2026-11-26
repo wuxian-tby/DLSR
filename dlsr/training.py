@@ -17,7 +17,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset
 from tqdm import tqdm
-from .model import SMRModel
+from .model import DLSRModel
 from torch.nn import CrossEntropyLoss
 from transformers import BertTokenizer, get_linear_schedule_with_warmup
 from .modules.prototype_loss import class_balanced_prototype_loss
@@ -353,7 +353,7 @@ def set_up_data_loader():
 
 
 def prep_for_training(num_train_optimization_steps: int):
-    model = SMRModel.from_pretrained(
+    model = DLSRModel.from_pretrained(
         args.bert_path,
         num_labels=args.num_labels,
         args=args,
@@ -397,7 +397,7 @@ def set_random_seed(seed: int):
     torch.cuda.manual_seed_all(seed)
 
 
-parser = argparse.ArgumentParser(description="Train SMR on a multimodal classification dataset")
+parser = argparse.ArgumentParser(description="Train DLSR on a multimodal classification dataset")
 parser.add_argument("--dataset", type=str,
                     choices=[
                         "mintrec", "mintrec2", "mintrec2_30", "mintrec2_30_9",
@@ -458,7 +458,7 @@ parser.add_argument("--warmup_ratio", default=0.1, type=float,
                     help="fraction of optimizer steps used for linear warmup")
 parser.add_argument("--load", type=int, default=0)
 parser.add_argument("--test", type=int, default=0)  ####test or not
-parser.add_argument("--model_path", type=str, default='smr.pt')
+parser.add_argument("--model_path", type=str, default='dlsr.pt')
 parser.add_argument('--cos', action='store_true',
                     help='legacy option retained for CLI compatibility; ignored')
 parser.add_argument("--alignment", type=str,
@@ -496,7 +496,7 @@ parser.add_argument(
     "--print_gdaf_weight_distribution",
     type=str2bool,
     default=False,
-    help="print final test GDAF alpha distribution over text/acoustic/visual branches",
+    help="print final test DLSR-AF weight distribution over text, acoustic, and visual branches",
 )
 parser.add_argument(
     "--save_test_predictions",
@@ -547,11 +547,11 @@ parser.add_argument('--prototype_temperature', type=float, default=0.1,
 parser.add_argument('--class_balance_beta', type=float, default=0.999,
                     help='effective-number beta used for class balancing')
 parser.add_argument('--gdaf_aux_loss_weight', type=float, default=0.0,
-                    help='weight of the auxiliary classifier on pooled GDAF output')
+                    help='weight of the auxiliary classifier on the pooled fused view')
 parser.add_argument('--use_perceiver', type=str2bool, default=True,
                     help='use learnable Perceivers; false uses adaptive average pooling')
 parser.add_argument('--use_gdaf', type=str2bool, default=True,
-                    help='use GDAF; false uses an unweighted mean of the four latent views')
+                    help='use DLSR-AF; false uses an unweighted mean of the four latent views')
 parser.add_argument('--use_four_view_fusion', type=str2bool, default=True,
                     help='use four-view Transformer fusion; false classifies pooled fused_z')
 
@@ -642,7 +642,7 @@ def configure(argv=None):
     args.classifier_initialization = "pytorch_default_after_pretrained_load"
     args.test_set_used_for_model_selection = False
     args.test_evaluated_each_epoch = False
-    args.model_variant = "smr"
+    args.model_variant = "dlsr"
 
     if args.save_path is None:
         args.save_path = os.path.join("./outputs", args.dataset, "checkpoints")
@@ -850,9 +850,9 @@ def summarize_gdaf_weight_distribution_by_class(class_weight_batches):
 
 def print_gdaf_weight_distribution(summary):
     if not summary:
-        print("Final test GDAF weight distribution: unavailable")
+        print("Final test DLSR-AF weight distribution: unavailable")
         return
-    print("Final test GDAF weight distribution:")
+    print("Final test DLSR-AF weight distribution:")
     print("values are alpha weights aggregated over all final test samples and latents")
     for name in ("text", "acoustic", "visual"):
         stats = summary.get(name)
@@ -867,9 +867,9 @@ def print_gdaf_weight_distribution(summary):
 
 def print_gdaf_weight_distribution_by_class(summary, label_names):
     if not summary:
-        print("Final test GDAF weight distribution by true class: unavailable")
+        print("Final test DLSR-AF weight distribution by true class: unavailable")
         return
-    print("Final test GDAF weight distribution by true class:")
+    print("Final test DLSR-AF weight distribution by true class:")
     print("values are per-sample alpha means over latents")
     for label in range(args.num_labels):
         class_summary = summary.get(str(label))
@@ -1184,7 +1184,7 @@ def train(
     stopped_early = False
     os.makedirs(args.log_dir, exist_ok=True)
     loss_tag = "_cbproto" if args.prototype_loss_weight > 0 else ""
-    run_name = "smr_{}{}_seed{}_{}".format(
+    run_name = "dlsr_{}{}_seed{}_{}".format(
         args.dataset,
         loss_tag,
         args.seed,

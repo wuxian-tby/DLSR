@@ -1,4 +1,4 @@
-"""Check trusted SMR pickle data before training; fail on incompatible inputs."""
+"""Validate trusted DLSR dataset pickles before training."""
 import argparse
 import hashlib
 import json

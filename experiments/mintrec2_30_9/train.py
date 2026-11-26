@@ -32,7 +32,7 @@ def str2bool(value):
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Train SMR on the 9-class MIntRec2-30 subset."
+        description="Train DLSR on the MIntRec2.0-Directive9 subset."
     )
     parser.add_argument("--seeds", type=parse_seeds, default=parse_seeds("0"))
     parser.add_argument("--d_l", type=int, default=1024)
